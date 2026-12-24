@@ -155,3 +155,56 @@ describe('top-frame controller', () => {
   });
 });
 
+describe('when the extension is reloaded, disabled or removed', () => {
+  const realRuntime = fakeBrowser.runtime;
+  const setRuntime = (value: unknown) =>
+    Object.defineProperty(fakeBrowser, 'runtime', { value, configurable: true, writable: true });
+  let errors: string[];
+  const onError = (event: ErrorEvent) => {
+    errors.push(event.message);
+    event.preventDefault();
+  };
+
+  beforeEach(() => {
+    errors = [];
+    window.addEventListener('error', onError);
+  });
+  afterEach(() => {
+    setRuntime(realRuntime);
+    window.removeEventListener('error', onError);
+  });
+
+  /** Chrome either drops `runtime`, or keeps it without an `id` and makes its calls throw. */
+  const invalidated = () => {
+    throw new Error('Extension context invalidated.');
+  };
+  const goneRuntimes = {
+    'without browser.runtime': undefined,
+    'with a dead browser.runtime': {
+      id: undefined,
+      sendMessage: invalidated,
+      onMessage: { addListener: invalidated, removeListener: invalidated },
+    },
+  };
+
+  for (const [name, runtime] of Object.entries(goneRuntimes)) {
+    it(`gives the title and icon back on the next page change, ${name}`, async () => {
+      startTopFrame(ctx);
+      await waitFor(() => document.title === CONTACT_TITLE, title);
+      setRuntime(runtime);
+      document.body.append('changed');
+      await waitFor(() => document.title === 'Acme Agency', title);
+      expect(iconHref()).toBe(AGENCY_ICON);
+      expect(errors).toEqual([]);
+    });
+
+    it(`gives the title back on in-app navigation, ${name}`, async () => {
+      startTopFrame(ctx);
+      await waitFor(() => document.title === CONTACT_TITLE, title);
+      setRuntime(runtime);
+      window.dispatchEvent(new Event(`${realRuntime.id}:content:wxt:locationchange`));
+      await waitFor(() => document.title === 'Acme Agency', title);
+      expect(errors).toEqual([]);
+    });
+  }
+});

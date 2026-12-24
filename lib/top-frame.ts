@@ -1,4 +1,5 @@
 import { browser, type ContentScriptContext } from '#imports';
+import { onInvalidatedRemove, sendToExtension } from './extension-context';
 import { currentFrameReports, FRAME_STALE_GRACE_MS } from './frames';
 import { iconDataUrl, resolveIconStyle, type TabIconStyle } from './icon';
 import { isMessage, type FramesResendMessage, type HealthMessage } from './messages';
@@ -99,15 +100,15 @@ class TitleController {
     void this.rememberOrigin();
     void this.loadState();
 
-    ctx.onInvalidated(enabledItem.watch((v) => this.setSetting('enabled', v)));
-    ctx.onInvalidated(templateItem.watch((v) => this.setSetting('template', v)));
-    ctx.onInvalidated(nicknamesItem.watch((v) => this.setSetting('nicknames', v)));
-    ctx.onInvalidated(tabIconsEnabledItem.watch((v) => this.setSetting('tabIcons', v)));
-    ctx.onInvalidated(iconOverridesItem.watch((v) => this.setSetting('iconOverrides', v ?? {})));
+    onInvalidatedRemove(ctx, enabledItem.watch((v) => this.setSetting('enabled', v)));
+    onInvalidatedRemove(ctx, templateItem.watch((v) => this.setSetting('template', v)));
+    onInvalidatedRemove(ctx, nicknamesItem.watch((v) => this.setSetting('nicknames', v)));
+    onInvalidatedRemove(ctx, tabIconsEnabledItem.watch((v) => this.setSetting('tabIcons', v)));
+    onInvalidatedRemove(ctx, iconOverridesItem.watch((v) => this.setSetting('iconOverrides', v ?? {})));
     // Keep learned names current when other tabs learn new ones.
-    ctx.onInvalidated(smartListNamesItem.watch((v) => (this.caches.smartListNames = v ?? {})));
-    ctx.onInvalidated(accountNamesItem.watch((v) => (this.caches.accountNames = v ?? {})));
-    ctx.onInvalidated(agencyNamesItem.watch((v) => (this.caches.agencyNames = v ?? {})));
+    onInvalidatedRemove(ctx, smartListNamesItem.watch((v) => (this.caches.smartListNames = v ?? {})));
+    onInvalidatedRemove(ctx, accountNamesItem.watch((v) => (this.caches.accountNames = v ?? {})));
+    onInvalidatedRemove(ctx, agencyNamesItem.watch((v) => (this.caches.agencyNames = v ?? {})));
 
     const observer = new MutationObserver(() => this.onMutations());
     observer.observe(document.documentElement, {
@@ -153,7 +154,7 @@ class TitleController {
       }
     };
     browser.runtime.onMessage.addListener(onMessage);
-    ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onMessage));
+    onInvalidatedRemove(ctx, () => browser.runtime.onMessage.removeListener(onMessage));
     ctx.onInvalidated(() => {
       this.restoreNativeTitle();
       this.restoreIcon();
@@ -203,7 +204,7 @@ class TitleController {
 
   private requestFrameResend(): void {
     const message: FramesResendMessage = { type: 'ghl:frames-resend' };
-    browser.runtime.sendMessage(message).catch(() => {});
+    sendToExtension(message);
   }
 
   private onMutations(): void {
@@ -329,7 +330,7 @@ class TitleController {
     this.forceHealthSend = false;
     this.reportedProblem = problem;
     const message: HealthMessage = { type: 'ghl:health', problem };
-    browser.runtime.sendMessage(message).catch(() => {});
+    sendToExtension(message);
   }
 
   private apply(title: string): void {

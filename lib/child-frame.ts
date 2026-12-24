@@ -1,4 +1,5 @@
 import { browser, type ContentScriptContext } from '#imports';
+import { onInvalidatedRemove, sendToExtension } from './extension-context';
 import { extractFrameItem, topOrigin } from './frames';
 import { isMessage, type FrameItemMessage } from './messages';
 import { highLevelOriginsItem } from './storage';
@@ -26,7 +27,7 @@ export async function startChildFrame(ctx: ContentScriptContext): Promise<void> 
   const unwatch = highLevelOriginsItem.watch((next) => {
     if (next?.includes(origin)) activate();
   });
-  ctx.onInvalidated(unwatch);
+  onInvalidatedRemove(ctx, unwatch);
 
   const origins = await highLevelOriginsItem.getValue();
   if (origins.includes(origin)) activate();
@@ -39,7 +40,7 @@ export function watchFrame(ctx: ContentScriptContext): void {
 
   const send = (kind: FrameKind, name: string | null) => {
     const message: FrameItemMessage = { type: 'ghl:frame-item', kind, name, frameUrl: location.href };
-    browser.runtime.sendMessage(message).catch(() => {});
+    sendToExtension(message);
   };
 
   /** With `force`, re-sends the current name even if it hasn't changed (the page asked). */
@@ -84,7 +85,7 @@ export function watchFrame(ctx: ContentScriptContext): void {
     report(true);
   };
   browser.runtime.onMessage.addListener(onMessage);
-  ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onMessage));
+  onInvalidatedRemove(ctx, () => browser.runtime.onMessage.removeListener(onMessage));
 
   report(false);
 }
